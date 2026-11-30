@@ -53,8 +53,9 @@ export default async function Research() {
 
   return (
     <>
-      <h1>The research behind it</h1>
-      <p className="muted" style={{ maxWidth: 760 }}>
+      <p className="label">Research</p>
+      <h1>Does it matter who wrote the code?</h1>
+      <p className="muted" style={{ maxWidth: 680 }}>
         Each test case is a real security fix from an open-source C/C++ project: the function before the fix
         (vulnerable) and after it (safe). AI-written versions of the same function are placed in exactly the same
         spot, so any difference comes from who wrote it, not where it sits.
@@ -82,15 +83,14 @@ export default async function Research() {
           <div className="grid g2">
             {rows.map((r) => (
               <div key={`${r.detector}-${r.origin}-${r.level}`} className="panel">
-                <h3>
-                  {r.level} · {r.origin === "all" ? "all code" : r.origin}{" "}
-                  <span className="small muted">({r.detector})</span>
-                </h3>
-                <div className="small" style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>Accuracy</span><b>{pct(r.accuracy)}</b>
+                <div className="label">
+                  {r.level} · {r.origin === "all" ? "all code" : r.origin} · {r.detector}
                 </div>
-                <Bar share={r.accuracy} tone="good" />
-                <div className="small" style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}>
+                <div className="row">
+                  <span>Accuracy</span><b className="mono">{pct(r.accuracy)}</b>
+                </div>
+                <Bar share={r.accuracy} />
+                <div className="row">
                   <span>All three runs agree</span><b>{pct(r.unanimous)}</b>
                 </div>
                 <Bar share={r.unanimous} />

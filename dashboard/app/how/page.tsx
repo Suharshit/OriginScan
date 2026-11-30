@@ -5,11 +5,12 @@ export const metadata = { title: "How it works · OriginScan" };
 export default function How() {
   return (
     <>
-      <h1>How OriginScan works</h1>
-      <p className="muted" style={{ maxWidth: 760 }}>
-        More and more code is written with AI assistants. OriginScan reviews each pull request for security bugs and
-        treats AI-written code as its own case, because it may need a different amount of checking than code written by
-        a person.
+      <p className="label">How it works</p>
+      <h1>Know who wrote it. Check it accordingly.</h1>
+      <p className="muted" style={{ maxWidth: 680 }}>
+        More code is now written with AI assistants. OriginScan reviews each pull request for security bugs and treats
+        AI-written code as its own case, because it may need a different amount of checking than code written by a
+        person.
       </p>
 
       <h2>Every pull request, in four steps</h2>
@@ -22,7 +23,7 @@ export default function How() {
           <h3>Who wrote each function?</h3>
           <p className="small muted">
             It reads the history of those lines. Commits marked “Co-authored-by: Copilot”, or made by known AI bots,
-            count as 🤖 AI-written; the rest as 👤 human-written.
+            count as <span className="chip c-ai">AI</span>; the rest as <span className="chip c-human">Human</span>.
           </p>
         </div>
         <div className="panel">
