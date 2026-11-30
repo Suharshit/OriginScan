@@ -511,3 +511,26 @@ def _retry_after(exc: BaseException) -> float | None:
         return min(float(value), 300.0) if value else None
     except (TypeError, ValueError):
         return None
+
+
+# ---------------------------------------------------------------------------
+# Runtime setup shared by the CLI and scripts
+# ---------------------------------------------------------------------------
+
+
+def prepare_runtime(env_file: Path | None = Path(".env")) -> None:
+    """Load API keys from *env_file* (existing variables win) and verify TLS with the
+    OS certificate store when ``truststore`` is installed (campus HTTPS inspection)."""
+    try:
+        import truststore
+
+        truststore.inject_into_ssl()
+    except ImportError:
+        pass
+    if env_file is None or not env_file.exists():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.split(" #")[0].strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))

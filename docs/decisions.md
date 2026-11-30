@@ -348,3 +348,22 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
 - **Not fixed (vendored code in c-blosc2):** a macro *before* the return type in some
   zstd/xxhash files (`MEM_STATIC ZSTD_cpuid_t ZSTD_cpuid(void)`) makes tree-sitter recover
   the whole declaration differently. None of our target functions are affected.
+
+### 2026-11-30 · Real detector in `originscan scan`: k-run agreement (P5-06)
+
+- `originscan scan --detector llm [--detector-role cheap|strong] [--runs k]
+  [--experiment-config path]`. The default stays `--detector fake`, so CI and the
+  GitHub Action are unchanged until P4-02 switches them.
+- **One Finding from k calls** (`exp/agreement.py`, `AgreementDetector`):
+  verdict = majority of the runs that answered; a tie is `True` (a scanner flags a split
+  decision for review rather than dropping it); **confidence = runs agreeing ÷ k**, with
+  failed or unparsable runs counted as not agreeing; CWE and line = most common among the
+  majority; tokens = sum over the k calls.
+- With k = 3 and the policy's τ = 0.7, only 3/3 agreement stops the escalation; a 2/1
+  split moves to the next level. This is P-Conf from the study, now in the tool.
+- The k calls always use runs 1..k, whatever the escalation step, so `scan` and the
+  results grid share the reply cache: a function already in the grid is free to scan.
+- `prepare_runtime()` in `exp/llm.py` loads `.env` (existing variables win) and uses the
+  OS certificate store via `truststore`; both `scan --detector llm` and `exp.run` call it.
+- Setup errors (no API key, no config, `exp` extras missing) exit with code 2 and a
+  message; a daily-quota stop during a scan is reported as a scan error for that function.

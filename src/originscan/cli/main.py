@@ -11,8 +11,12 @@ See design.md §8.
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING, Any
 
 import typer
+
+if TYPE_CHECKING:
+    from originscan.interfaces import DetectorAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +51,23 @@ def scan(
     ),
     fail_on_findings: bool = typer.Option(
         False, "--fail-on-findings", help="Exit 1 if findings"
+    ),
+    detector_kind: str = typer.Option(
+        "fake", "--detector",
+        help="fake (deterministic, no API) or llm (the D2 detector, k runs)",
+    ),
+    detector_role: str = typer.Option(
+        "cheap", "--detector-role",
+        help="LLM detector role in experiment.yaml (cheap, strong)",
+    ),
+    experiment_config: str | None = typer.Option(
+        None, "--experiment-config",
+        help="experiment.yaml for --detector llm "
+        "(default: ./config/experiment.yaml, else the one shipped with OriginScan)",
+    ),
+    runs: int | None = typer.Option(
+        None, "--runs",
+        help="k runs per call for --detector llm (default: runs_per_call)",
     ),
 ) -> None:
     """Scan a diff or PR for vulnerabilities."""
@@ -86,6 +107,16 @@ def scan(
             f"Allowed: json, md",
             err=True,
         )
+        raise typer.Exit(2)
+
+    # ── Validate --detector ──────────────────────────────────────
+    if detector_kind not in ("fake", "llm"):
+        typer.echo(
+            f"Invalid --detector {detector_kind!r}. Allowed: fake, llm", err=True
+        )
+        raise typer.Exit(2)
+    if runs is not None and runs <= 0:
+        typer.echo("--runs must be a positive integer.", err=True)
         raise typer.Exit(2)
 
     # ── Validate --budget ────────────────────────────────────────
@@ -154,7 +185,19 @@ def scan(
     typer.echo(f"Found {len(changed_funcs)} affected function(s).")
 
     # ── Provenance + escalation per function ─────────────────────
-    detector = FakeDetector()
+    detector: DetectorAdapter
+    if detector_kind == "llm":
+        try:
+            detector = _llm_detector(detector_role, experiment_config, runs)
+        except (ImportError, ValueError, FileNotFoundError, KeyError) as e:
+            typer.echo(f"Cannot set up --detector llm: {e}", err=True)
+            raise typer.Exit(2) from None
+        typer.echo(
+            f"Detector: {detector_role} ({detector.inner.model_id}), "
+            f"k={detector.k}"
+        )
+    else:
+        detector = FakeDetector()
     counter = create_counter()
     resolver = PathResolver()
     git = SubprocessGit(str(repo_path))
@@ -262,6 +305,29 @@ def scan(
     if fail_on_findings and run_result.total_findings > 0:
         raise typer.Exit(1)
     raise typer.Exit(0)
+
+
+def _llm_detector(role: str, config: str | None, runs: int | None) -> Any:
+    """Build the k-run agreement detector for ``scan --detector llm``."""
+    from pathlib import Path
+
+    import yaml
+
+    from originscan.exp.agreement import AgreementDetector
+    from originscan.exp.llm import LLMDetector, prepare_runtime
+
+    if config is not None:
+        cfg_path = Path(config)
+    else:
+        local = Path("config/experiment.yaml")
+        shipped = Path(__file__).resolve().parents[3] / "config" / "experiment.yaml"
+        cfg_path = local if local.exists() else shipped
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"experiment config not found: {cfg_path}")
+    prepare_runtime(Path(".env"))
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    k = runs if runs is not None else int(cfg.get("runs_per_call") or 3)
+    return AgreementDetector(LLMDetector.from_config(role, cfg), k=k)
 
 
 @app.command()
