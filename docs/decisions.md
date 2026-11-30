@@ -383,3 +383,17 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
   agreement = runs agreeing with the majority ÷ k. The file notes the run id, git commit,
   config hash, models and prompt, and says so loudly if the grid is the fake detector.
 - The slide numbers come from these files only (P1-02).
+
+### 2026-11-30 · Pre-registration v1 frozen (P1-01)
+
+- `paper/preregistration.md` is frozen by the git tag `prereg-v1`, before any real detector
+  has run on a study slot (only the fake-detector dry run and two Nov 2 smoke-test replies
+  on a toy function exist).
+- P1 owns the pre-registration but was not available before the mini run (P5-04); P5 froze
+  it at the project owner's request. The three open items were adopted as first proposed:
+  Δ_eq ±5 points (F1, TOST), Δ_H3 2 points (H3 non-inferiority), "good enough" = within 2
+  points of the best level (F6), and the Gate 2 rule (gain difference ≥ 5 points and the
+  80% bootstrap interval excludes 0).
+- Any later change, including by P1, is a deviation: logged here and reported in the paper.
+- Serving settings (vLLM max-model-len, output-token caps, reasoning effort, retries,
+  concurrency) are not frozen; changes to them are logged here.

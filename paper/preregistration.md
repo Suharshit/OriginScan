@@ -1,13 +1,16 @@
-# OriginScan — Pre-registration v1 (DRAFT for P1)
+# OriginScan — Pre-registration v1
 
-> **Status: draft.** Prepared by P5 on 2026-11-30 from the Team Brief and the Team Tasks
-> doc so P1-01 can close before the mini run. **P1 owns this file**: edit anything, then
-> freeze it by pushing the tag `prereg-v1`. Items marked **PROPOSED** are P5 suggestions
-> that P1 must confirm or change.
+> **Status: v1, frozen on 2026-11-30 by the git tag `prereg-v1`.** Prepared by P5 from the
+> Team Brief and the Team Tasks doc. P1 (owner of the pre-registration) was not available
+> before the mini run, so P5 froze it at the project owner's request, with the margins and
+> the Gate 2 rule adopted as first proposed. P1 may still review it: any change after the
+> tag is a deviation, logged in `docs/decisions.md` with its reason and reported in the paper.
 >
-> **What exists at the time of writing:** the demo slots, the clones, `slots.csv` and one
-> pipeline dry run with a *fake* detector (`FakeDetector`, a hash of the input text). No
-> real detector has been run on any slot, so no result can have shaped this plan.
+> **What exists at the time of freezing:** the demo slots, the clones, `slots.csv`, one
+> pipeline dry run with a *fake* detector (`FakeDetector`, a hash of the input text), and two
+> smoke-test replies on a toy function (Nov 2, not a study slot). No real detector has been
+> run on any study slot, so no result can have shaped this plan. The bot demo repository
+> (tinykv) is not study data.
 
 ## 1. Design in one paragraph
 
@@ -63,7 +66,7 @@ Significance level α = 0.05, two-sided unless stated. 95% confidence intervals 
 - **If a mixed model does not converge:** drop the `(1|repo)` term, then fall back to
   conditional logistic regression on slots. Report which one was used.
 
-### Margins (**PROPOSED**, P1 to confirm)
+### Margins (fixed in v1)
 
 | Margin | Value | Used for |
 | --- | --- | --- |
@@ -89,7 +92,7 @@ Significance level α = 0.05, two-sided unless stated. 95% confidence intervals 
   tokens of always-L3) and P-Origin start levels per origin. They are committed to
   `config/experiment.yaml` **before** any test-split run; the split is frozen at the same
   time (`split.frozen: true`).
-- **Gate 2 rule (PROPOSED, P1 to confirm):** on the dev grid, compute the L1→L3 accuracy
+- **Gate 2 rule (fixed in v1):** on the dev grid, compute the L1→L3 accuracy
   gain for AI and for human versions for each D2 detector. "Pattern seen" if, for at least
   one detector, the two gains differ by ≥ 5 percentage points **and** the 80% bootstrap
   interval of that difference excludes 0. Pattern seen → RQ3 policy stays a headline
@@ -99,6 +102,9 @@ Significance level α = 0.05, two-sided unless stated. 95% confidence intervals 
   (L1 2,000 / L2 6,000 / L3 15,000 cl100k tokens), the split rule, and the tests above.
   Any change after the tag is logged in `docs/decisions.md` with its reason and reported in
   the paper as a deviation.
+- Not frozen: serving settings that only change how a reply is obtained, not what is asked
+  or how it is scored (vLLM `--max-model-len`, output-token caps, a provider's reasoning
+  effort, retries, concurrency). Changes to them are still logged in `docs/decisions.md`.
 
 ## 6. Exclusions and missing data
 
