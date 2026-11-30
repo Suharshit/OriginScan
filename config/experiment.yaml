@@ -37,10 +37,11 @@ detectors:
     provider: vllm
     model_id: Qwen/Qwen2.5-Coder-14B-Instruct-AWQ
     chosen_on: 2026-11-02
+    max_tokens: 1024   # reply is one short JSON object; vLLM needs prompt + max_tokens <= max_model_len
     serve:           # vLLM 0.33.0, torch 2.14.0+cu130 (torchaudio uninstalled)
       dtype: half
       tensor_parallel_size: 2
-      max_model_len: 16384
+      max_model_len: 20480   # was 16384; 2/20 demo L3 prompts did not fit (P4-04, decisions.md 2026-11-30)
       gpu_memory_utilization: 0.90
       concurrency: 4   # parallel requests: 3,725 input tok/s vs 1,577 one at a time
   strong:          # different family from cheap. PROVISIONAL: option B (see decisions.md 2026-11-02)
