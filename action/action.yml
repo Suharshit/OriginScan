@@ -30,6 +30,26 @@ inputs:
     description: 'GitHub token for posting PR comments'
     required: false
     default: '${{ github.token }}'
+  detector:
+    description: 'fake (demo, no AI model) or llm (the D2 detector, k runs)'
+    required: false
+    default: 'fake'
+  detector-role:
+    description: 'LLM detector role in config/experiment.yaml (strong = OpenRouter, cheap = self-hosted vLLM)'
+    required: false
+    default: 'strong'
+  runs:
+    description: 'Runs per check for --detector llm (blank = runs_per_call from config)'
+    required: false
+    default: ''
+  dashboard-url:
+    description: 'OriginScan dashboard base URL; the comment links to the PR page there'
+    required: false
+    default: ''
+  dashboard-token:
+    description: 'Upload token for the dashboard (pass a secret)'
+    required: false
+    default: ''
 
 runs:
   using: 'composite'
@@ -44,7 +64,11 @@ runs:
       run: |
         # Install OriginScan itself (action/ is inside the OriginScan repo,
         # so the repo root is one level up from action/)
-        pip install -e "${{ github.action_path }}/.."
+        if [ "${{ inputs.detector }}" = "llm" ]; then
+          pip install -e "${{ github.action_path }}/..[exp]"
+        else
+          pip install -e "${{ github.action_path }}/.."
+        fi
 
     - name: Generate diff
       shell: bash
@@ -67,7 +91,12 @@ runs:
         if [ -n "${{ inputs.budget }}" ]; then
           ARGS="$ARGS --budget ${{ inputs.budget }}"
         fi
-        ARGS="$ARGS --format ${{ inputs.format }}"
+        ARGS="$ARGS --format json,md --detector ${{ inputs.detector }}"
+        if [ "${{ inputs.detector }}" = "llm" ]; then
+          ARGS="$ARGS --detector-role ${{ inputs.detector-role }}"
+          ARGS="$ARGS --experiment-config ${{ github.action_path }}/../config/experiment.yaml"
+          if [ -n "${{ inputs.runs }}" ]; then ARGS="$ARGS --runs ${{ inputs.runs }}"; fi
+        fi
         if [ "${{ inputs.fail-on-findings }}" = "true" ]; then
           ARGS="$ARGS --fail-on-findings"
         fi
@@ -80,6 +109,38 @@ runs:
 
         echo "scan_exit=$SCAN_EXIT" >> $GITHUB_OUTPUT
         echo "out_dir=$ORIGINSCAN_OUT" >> $GITHUB_OUTPUT
+
+    - name: Upload to dashboard and render comment
+      shell: bash
+      id: render
+      env:
+        OUT_DIR: ${{ steps.scan.outputs.out_dir }}
+        DASH_URL: ${{ inputs.dashboard-url }}
+        DASH_TOKEN: ${{ inputs.dashboard-token }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+      run: |
+        REPORT="$OUT_DIR/report.json"
+        if [ ! -f "$REPORT" ]; then
+          echo "No JSON report; keeping the plain Markdown report."
+          exit 0
+        fi
+        PR_NUMBER="${{ github.event.pull_request.number }}"
+        SHA="${{ github.event.pull_request.head.sha }}"
+        LINK=""
+        if [ -n "$DASH_URL" ]; then
+          LINK="${DASH_URL%/}/repos/${{ github.repository }}/pull/$PR_NUMBER"
+          if [ -n "$DASH_TOKEN" ]; then
+            UP=(--report "$REPORT" --url "$DASH_URL" --token "$DASH_TOKEN")
+            UP+=(--repo-slug "${{ github.repository }}" --pr "$PR_NUMBER" --sha "$SHA")
+            UP+=(--title "$PR_TITLE" --pr-url "${{ github.event.pull_request.html_url }}")
+            UP+=(--author "${{ github.event.pull_request.user.login }}")
+            originscan upload "${UP[@]}" \
+              || echo "::warning::Dashboard upload failed; the PR comment is still posted."
+          fi
+        fi
+        ARGS="--report $REPORT --out $OUT_DIR/report.md --repo-slug ${{ github.repository }} --sha $SHA"
+        if [ -n "$LINK" ]; then ARGS="$ARGS --dashboard-url $LINK"; fi
+        originscan comment $ARGS
 
     - name: Post or print comment
       shell: bash

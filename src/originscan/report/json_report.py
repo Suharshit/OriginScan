@@ -68,6 +68,10 @@ def generate_json_report(result: RunResult) -> str:
         "results": [_slot_result_to_dict(sr) for sr in result.slot_results],
         "errors": result.errors,
     }
+    if result.functions:
+        report["functions"] = result.functions
+    if result.detector:
+        report["detector"] = result.detector
 
     return json.dumps(report, indent=2, ensure_ascii=False)
 
