@@ -245,3 +245,65 @@ def test_from_config_errors_are_clear() -> None:
         LLMDetector.from_config("cheap", CFG, env={})
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY is empty"):
         LLMDetector.from_config("strong", CFG, env={})
+
+
+# ---------------------------------------------------------------------------
+# Prompt file and fixed temperature (P5-01)
+# ---------------------------------------------------------------------------
+
+# sha256 of prompts/d2_v1.txt with LF line endings. If this test fails you edited a
+# released prompt: put the change in a new file (d2_v2.txt) and bump PROMPT_VERSION.
+D2_V1_SHA256 = "9d60f8435277386c95d7caeec1ad5d423a4ff7750207ea210390aee3265dbc78"
+
+
+def test_released_prompt_file_is_unchanged() -> None:
+    import hashlib
+
+    data = (llm.PROMPTS_DIR / "d2_v1.txt").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest() == D2_V1_SHA256
+
+
+def test_prompt_is_loaded_from_versioned_file() -> None:
+    system, user = llm.load_prompt(llm.PROMPT_VERSION)
+    assert (system, user) == (llm.SYSTEM_PROMPT, llm.USER_TEMPLATE)
+    assert system.startswith("You are a security auditor") and system.endswith("}")
+    assert user.startswith("{context}") and user.endswith("JSON object only.")
+    msgs = LLMDetector.messages(CTX)
+    assert msgs[0] == {"role": "system", "content": system}
+    assert msgs[1]["content"].startswith(CTX["text"]) and "{context}" not in msgs[1]["content"]
+
+
+def test_load_prompt_normalises_crlf(tmp_path) -> None:
+    (tmp_path / "p.txt").write_bytes(b"=== system ===\r\nS\r\n=== user ===\r\n{context}\r\nQ\r\n")
+    assert llm.load_prompt("p", tmp_path) == ("S", "{context}\nQ")
+
+
+@pytest.mark.parametrize("text", [
+    "no sections at all",
+    "=== user ===\n{context}\n=== system ===\nS\n",          # wrong order
+    "=== system ===\nS\n=== user ===\nno placeholder\n",
+    "=== system ===\nS\n=== user ===\n{context} {context}\n",
+    "junk\n=== system ===\nS\n=== user ===\n{context}\n",     # text before first section
+])
+def test_load_prompt_rejects_malformed_files(tmp_path, text: str) -> None:
+    (tmp_path / "bad.txt").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError):
+        llm.load_prompt("bad", tmp_path)
+
+
+def test_user_template_braces_are_not_format_fields() -> None:
+    ctx = Context(text='int f(){ char *s = "{x}"; }', tokens=5, items=[])
+    assert LLMDetector.messages(ctx)[1]["content"].startswith('int f(){ char *s = "{x}"; }')
+
+
+def test_repo_config_fixes_the_detector_temperature() -> None:
+    from pathlib import Path
+
+    import yaml
+
+    repo = Path(__file__).resolve().parents[1]
+    cfg = yaml.safe_load((repo / "config" / "experiment.yaml").read_text(encoding="utf-8"))
+    temp = cfg["temperature"]["detector"]
+    assert isinstance(temp, float) and 0 < temp <= 1
+    det = LLMDetector.from_config("cheap", cfg, env={"VLLM_API_KEY": "x"})
+    assert det.temperature == temp
