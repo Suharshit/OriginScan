@@ -367,3 +367,19 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
   OS certificate store via `truststore`; both `scan --detector llm` and `exp.run` call it.
 - Setup errors (no API key, no config, `exp` extras missing) exit with code 2 and a
   message; a daily-quota stop during a scan is reported as a scan error for that function.
+
+### 2026-11-30 · Pilot results table and label join (P5-05)
+
+- `analysis/join_labels.py`: labels joined to the grid by `version_id`, never stored in
+  it. Human versions by construction (`human-pre` vulnerable with the slot CWE,
+  `human-post` safe); AI versions from `data/labels.csv`, else
+  `data/labels_provisional.csv`. Unlabelled versions are listed, not guessed.
+- `analysis/pilot_table.py --grid <run>.parquet` writes `analysis/out/pilot_table.md`
+  and `.csv`: one row per detector × level (× origin when the grid has AI versions) with
+  versions, calls, accuracy, recall, specificity, agreement, unanimous share, mean
+  context tokens, mean input tokens per call, failed calls.
+- Scoring is the pre-registration's: prediction = majority of the k runs (a tie is
+  "vulnerable", as in `scan`); a version with no parsed answer counts as incorrect;
+  agreement = runs agreeing with the majority ÷ k. The file notes the run id, git commit,
+  config hash, models and prompt, and says so loudly if the grid is the fake detector.
+- The slide numbers come from these files only (P1-02).
