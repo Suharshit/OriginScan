@@ -82,14 +82,15 @@ def test_all_failed_is_safe_with_zero_confidence() -> None:
 class Scripted:
     """Grid-style detector; ``plan[run]`` is the verdict for that run number."""
 
-    plan: dict[int, bool]
+    plan: dict[int, bool | None]  # None = the call failed
     name: str = "cheap"
     model_id: str = "qwen-test"
     seen: list[int] = field(default_factory=list)
 
     def call(self, ctx, run):
         self.seen.append(run)
-        return ok(self.plan[run])
+        verdict = self.plan[run]
+        return failed() if verdict is None else ok(verdict)
 
 
 def test_runs_are_always_one_to_k_for_the_shared_cache() -> None:
@@ -97,6 +98,23 @@ def test_runs_are_always_one_to_k_for_the_shared_cache() -> None:
     det = AgreementDetector(inner, k=3)
     det.run(CTX, run=5)  # escalation step 5 still asks runs 1..3
     assert inner.seen == [1, 2, 3] and det.name == "cheap"
+
+
+def test_failed_runs_are_logged(caplog) -> None:
+    det = AgreementDetector(Scripted({1: True, 2: None, 3: False}), k=3)
+    with caplog.at_level("WARNING", logger="originscan.exp.agreement"):
+        f = det.run(CTX)
+    assert f["confidence"] == pytest.approx(1 / 3, abs=1e-3)
+    assert len(caplog.records) == 1
+    msg = caplog.records[0].getMessage()
+    assert "run 2/3" in msg and "error" in msg and "boom" in msg
+
+
+def test_answered_runs_log_nothing(caplog) -> None:
+    det = AgreementDetector(Scripted({1: True, 2: True, 3: False}), k=3)
+    with caplog.at_level("WARNING", logger="originscan.exp.agreement"):
+        det.run(CTX)
+    assert caplog.records == []
 
 
 # ---------------------------------------------------------------------------

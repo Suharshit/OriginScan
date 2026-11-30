@@ -12,12 +12,16 @@ one ``Finding``:
 - **cwe / line:** the most common among the majority runs (ties: the earliest run);
 - **tokens:** summed over the k calls (what the scan actually spent).
 
+Each failed or unparsable run is logged as a warning (run number, status, error or the
+start of the reply), so a CI log shows why the confidence in a PR comment is low.
+
 The ``run`` argument from the caller is ignored on purpose: the escalation loop numbers
 its steps across levels, but the cache must see runs 1..k at every level.
 """
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeVar
@@ -32,6 +36,8 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class AgreementDetector:
@@ -45,7 +51,13 @@ class AgreementDetector:
         return self.inner.name
 
     def calls(self, ctx: Context) -> list[LLMCall]:
-        return [self.inner.call(ctx, run) for run in range(1, self.k + 1)]
+        calls = [self.inner.call(ctx, run) for run in range(1, self.k + 1)]
+        for run, call in enumerate(calls, start=1):
+            if call.finding is None:
+                detail = call.error or (call.raw or "")[:200] or "no reply"
+                logger.warning("Detector %s run %d/%d gave no answer (%s): %s",
+                               self.inner.model_id, run, self.k, call.status, detail)
+        return calls
 
     def run(self, ctx: Context, run: int = 1) -> Finding:
         return combine(self.calls(ctx), self.k)
