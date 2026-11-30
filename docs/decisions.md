@@ -331,3 +331,20 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
 - **To do on Kaggle:** start vLLM with `--max-model-len 20480` and confirm it loads; if it
   does not, fall back to 18,432 (still fits every demo prompt: max 15,385 + 1,024).
 - P4 owns P4-04; P4 to confirm or change this.
+
+### 2026-11-30 · Parser: export macros no longer become the function name (P4-06)
+
+- **Bug:** in `void* CMSEXPORT cmsReadTag(...)` tree-sitter parses the unknown macro as an
+  `ERROR` node inside the `pointer_declarator`, and `_find_identifier` took the first
+  identifier it met, so the function was named `CMSEXPORT`. Target lookup failed
+  (srb-910 and 43601 were excluded from the demo for this), and the function was missing
+  from L2/L3 callers and callees under its real name.
+- **Fix** (`context/parser.py`): for pointer, reference and parenthesized declarators,
+  follow the `declarator` field first and skip `ERROR` children. Plain declarations are
+  unchanged.
+- **Effect:** in Little-CMS, file and c-blosc2 at the demo commits, 21 of 4,635 functions
+  now get their real name; Little-CMS has none left misnamed. srb-910 builds L1–L3 at both
+  commits. The demo list and the token check are unchanged (0/20 over).
+- **Not fixed (vendored code in c-blosc2):** a macro *before* the return type in some
+  zstd/xxhash files (`MEM_STATIC ZSTD_cpuid_t ZSTD_cpuid(void)`) makes tree-sitter recover
+  the whole declaration differently. None of our target functions are affected.

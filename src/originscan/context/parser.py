@@ -99,25 +99,23 @@ def _find_identifier(node: Node | None) -> str:
         if child:
             return _find_identifier(child)
 
-    if node.type == "pointer_declarator":
+    if node.type in ("pointer_declarator", "parenthesized_declarator", "reference_declarator"):
+        # Follow the real declarator first. An unknown macro between the type and the
+        # name (``void* CMSEXPORT cmsReadTag(...)``, ``char* API f(...)``) parses as an
+        # ERROR child holding the macro's identifier; it must not become the name.
+        child = node.child_by_field_name("declarator")
+        if child is not None:
+            result = _find_identifier(child)
+            if result != "<unknown>":
+                return result
         for child in node.children:
+            if child.type == "ERROR":
+                continue
             result = _find_identifier(child)
             if result != "<unknown>":
                 return result
 
-    if node.type == "parenthesized_declarator":
-        for child in node.children:
-            result = _find_identifier(child)
-            if result != "<unknown>":
-                return result
-
-    if node.type == "reference_declarator":
-        for child in node.children:
-            result = _find_identifier(child)
-            if result != "<unknown>":
-                return result
-
-    # Generic fallback: look for the first identifier child
+    # Generic fallback: look for the first identifier child (never inside an ERROR)
     for child in node.children:
         if child.type in ("identifier", "qualified_identifier", "field_identifier"):
             return child.text.decode("utf-8") if child.text else "<unknown>"

@@ -4,7 +4,7 @@ Rule (docs/decisions.md, 2026-11-30):
 1. Dev split only, and only the four small dev repos: file/file, mm2/little-cms,
    blosc/c-blosc2, libredwg/libredwg (php-src and ImageMagick are slow to index).
 2. Known CWE, a function name that parses from the signature, body <= 160 lines.
-3. Not in EXCLUDED (slots P4's parser cannot read yet; each one is reported to P4).
+3. Not in EXCLUDED (kept fixed so the demo list stays the same).
 4. Greedy: go round the repos in a fixed order; from each, take the candidate whose CWE
    has been picked least so far, then the one with a function not picked yet, then the
    smallest task id. Stop at 10.
@@ -30,11 +30,12 @@ REPOS = ("mm2/little-cms", "file/file", "blosc/c-blosc2", "libredwg/libredwg")
 COLUMNS = ("task_id", "repo", "cwe", "file", "function")
 MAX_LINES = 160
 EXCLUDED = {
-    # task id: why. Little-CMS declares some functions as `void* CMSEXPORT name(...)`;
-    # P4's tree-sitter parser does not see the function, so its body cannot be extracted
-    # and build_context cannot find it (P4-06).
-    "910": "cmsReadTag: CMSEXPORT macro in the signature",
-    "43601": "cmsReadTag: CMSEXPORT macro in the signature",
+    # task id: why. Excluded when the demo list was picked (2026-11-30): P4's parser
+    # named `void* CMSEXPORT cmsReadTag(...)` "CMSEXPORT", so the function could not be
+    # found. The parser is fixed (export-macro names); the exclusion stays so the demo
+    # list does not change. Drop it for the full corpus.
+    "910": "cmsReadTag: CMSEXPORT macro in the signature (parser fixed later)",
+    "43601": "cmsReadTag: CMSEXPORT macro in the signature (parser fixed later)",
 }
 
 
