@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,6 +64,86 @@ def normalize_repo(addr: str) -> str:
     name = segments[-1]
     owner = segments[-2] if len(segments) >= 2 else name
     return f"{owner}/{name}".lower()
+
+
+# ---------------------------------------------------------------------------
+# slots.csv
+# ---------------------------------------------------------------------------
+
+SLOT_COLUMNS = (
+    "slot_id", "version_id", "origin", "generator", "repo", "commit",
+    "file", "function", "cwe", "cwe_family", "code_path",
+)
+"""slots.csv columns in order (docs/data-model.md)."""
+
+_VERSION_ID = re.compile(r"^(srb-[a-z0-9-]+)\.(human-pre|human-post|ai-[a-z0-9-]+)$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+@dataclass(frozen=True)
+class SlotRow:
+    """One slots.csv row: one code version to scan."""
+
+    slot_id: str
+    version_id: str
+    origin: Origin
+    generator: str | None
+    repo: str
+    commit: str
+    file: str
+    function: str
+    cwe: str | None
+    cwe_family: str | None
+    code_path: str
+    """Function body, relative to ``data/`` (``bodies/<slot_id>/<variant>.c``)."""
+
+    @property
+    def variant(self) -> str:
+        return self.version_id.split(".", 1)[1]
+
+
+def read_slots(path: Path) -> list[SlotRow]:
+    """Read and check slots.csv against the rules in docs/data-model.md."""
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if tuple(reader.fieldnames or ()) != SLOT_COLUMNS:
+            raise ValueError(f"{path}: expected columns {SLOT_COLUMNS}, got {reader.fieldnames}")
+        rows: list[SlotRow] = []
+        seen: set[str] = set()
+        for n, raw in enumerate(reader, start=2):
+            where = f"{path}:{n}"
+            vals = {k: (raw[k] or "").strip() for k in SLOT_COLUMNS}
+            m = _VERSION_ID.match(vals["version_id"])
+            if not m or m.group(1) != vals["slot_id"]:
+                raise ValueError(f"{where}: bad version_id {vals['version_id']!r} "
+                                 f"for slot {vals['slot_id']!r}")
+            if vals["version_id"] in seen:
+                raise ValueError(f"{where}: duplicate version_id {vals['version_id']!r}")
+            seen.add(vals["version_id"])
+            origin, gen, variant = vals["origin"], vals["generator"] or None, m.group(2)
+            if origin not in ("human", "ai"):
+                raise ValueError(f"{where}: origin must be human or ai, got {origin!r}")
+            if (origin == "ai") != variant.startswith("ai-") or (origin == "ai") != bool(gen):
+                raise ValueError(f"{where}: origin {origin!r}, generator {gen!r} and variant "
+                                 f"{variant!r} do not match")
+            if gen is not None and variant != f"ai-{gen}":
+                raise ValueError(f"{where}: variant {variant!r} should be ai-{gen}")
+            if vals["repo"] != normalize_repo(vals["repo"]):
+                raise ValueError(f"{where}: repo {vals['repo']!r} is not lowercase owner/name")
+            if not _SHA.match(vals["commit"]):
+                raise ValueError(f"{where}: commit must be a full 40-character SHA")
+            for key in ("file", "function", "code_path"):
+                if not vals[key]:
+                    raise ValueError(f"{where}: {key} is empty")
+            rows.append(SlotRow(
+                slot_id=vals["slot_id"], version_id=vals["version_id"],
+                origin=origin,  # type: ignore[arg-type]
+                generator=gen, repo=vals["repo"], commit=vals["commit"],
+                file=vals["file"], function=vals["function"],
+                cwe=vals["cwe"] or None, cwe_family=vals["cwe_family"] or None,
+                code_path=vals["code_path"],
+            ))
+        return rows
 
 
 # ---------------------------------------------------------------------------

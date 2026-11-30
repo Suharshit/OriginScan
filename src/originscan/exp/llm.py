@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -219,6 +220,7 @@ def parse_reply(text: str | None) -> ParsedReply:
 # ---------------------------------------------------------------------------
 
 _LAST_CALL: dict[str, float] = {}
+_THROTTLE_LOCK = threading.Lock()
 """provider -> monotonic time of the last request (shared across detectors)."""
 
 
@@ -226,11 +228,12 @@ def _throttle(provider: str, rpm: float | None, sleep: Callable[[float], None]) 
     if not rpm:
         return
     gap = 60.0 / float(rpm)
-    last = _LAST_CALL.get(provider)
-    now = time.monotonic()
-    if last is not None and now - last < gap:
-        sleep(gap - (now - last))
-    _LAST_CALL[provider] = time.monotonic()
+    with _THROTTLE_LOCK:  # the runner calls detectors from several threads
+        last = _LAST_CALL.get(provider)
+        now = time.monotonic()
+        if last is not None and now - last < gap:
+            sleep(gap - (now - last))
+        _LAST_CALL[provider] = time.monotonic()
 
 
 def _safe(name: str) -> str:
