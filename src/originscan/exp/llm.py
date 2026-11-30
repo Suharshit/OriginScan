@@ -113,6 +113,27 @@ def strip_reasoning(text: str) -> str:
     return _OPEN_THINK_RE.sub("", text).strip()
 
 
+_ESCAPE_RE = re.compile(r'\\(u[0-9a-fA-F]{4}|["\\/bfnrt])?')
+"""A backslash and, when JSON allows it, the escape it starts (read left to right)."""
+
+
+def _loads_lenient(chunk: str) -> Any:
+    """``json.loads``, retried once with invalid backslash escapes kept literally.
+
+    A model explaining C code writes things like ``the '\\x' case`` inside a JSON
+    string; strict JSON rejects that and the whole verdict would be lost.
+    """
+    try:
+        return json.loads(chunk)
+    except json.JSONDecodeError:
+        pass
+    fixed = _ESCAPE_RE.sub(lambda m: m.group(0) if m.group(1) else "\\\\", chunk)
+    try:
+        return json.loads(fixed)
+    except json.JSONDecodeError:
+        return None
+
+
 def _first_json_object(text: str) -> dict[str, Any] | None:
     """Return the first balanced {...} in *text* that parses as a JSON object."""
     for start in (i for i, ch in enumerate(text) if ch == "{"):
@@ -135,9 +156,8 @@ def _first_json_object(text: str) -> dict[str, Any] | None:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    try:
-                        obj = json.loads(text[start : end + 1])
-                    except json.JSONDecodeError:
+                    obj = _loads_lenient(text[start : end + 1])
+                    if obj is None:
                         break
                     if isinstance(obj, dict):
                         return obj

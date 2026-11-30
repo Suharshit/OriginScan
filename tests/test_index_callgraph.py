@@ -276,3 +276,16 @@ class TestBuildContextL3:
         # Without graph, falls back to L2
         assert ctx["tokens"] > 0
         assert ctx["tokens"] <= 15000
+
+    def test_l3_with_absolute_slot_path_finds_callers(self) -> None:
+        """scan passes absolute paths; the graph keys functions by repo-relative path."""
+        root = FIXTURES / "multifile"
+        index = RepoIndex.build(root)
+        graph = CallGraph.build(index)
+        func = index.get_function("compute_hash")
+        assert func is not None
+        slot = f"compute_hash@{(root / func.file).resolve().as_posix()}"
+        l2 = build_context(slot, "L2")
+        l3 = build_context(slot, "L3", graph=graph, index=index)
+        assert any("process_and_validate" in item for item in l3["items"])
+        assert len(l3["items"]) > len(l2["items"])
