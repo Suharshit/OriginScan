@@ -276,3 +276,38 @@ class TestParseFile:
         symbols = parse_file(FIXTURES / "simple.c")
         for s in symbols:
             assert "simple.c" in s.file
+
+
+# -----------------------------------------------------------------------
+# Export macros between the return type and the name
+# -----------------------------------------------------------------------
+
+
+class TestExportMacroNames:
+    """``void* CMSEXPORT cmsReadTag(...)``: the unknown macro parses as an ERROR node and
+    must not be taken as the function's name (Little-CMS, srb-910)."""
+
+    @pytest.mark.parametrize(("src", "name"), [
+        ("void* CMSEXPORT cmsReadTag(cmsHPROFILE h, int s)\n{\n  return 0;\n}\n",
+         "cmsReadTag"),
+        ("char ** API names(void)\n{\n  return 0;\n}\n", "names"),
+        ("static void* MACRO helper(int a) { return 0; }\n", "helper"),
+        ("cmsBool CMSEXPORT cmsIsTag(cmsHPROFILE h, int s)\n{\n  return 0;\n}\n",
+         "cmsIsTag"),
+        ("int *plain(int a) { return 0; }\n", "plain"),
+        ("int (*get_handler(int k))(int) { return 0; }\n", "get_handler"),
+    ])
+    def test_name_is_the_declarator_not_the_macro(self, src: str, name: str) -> None:
+        funcs = [s for s in parse_source(src, C_LANGUAGE, "a.c") if s.kind == "function"]
+        assert [f.name for f in funcs] == [name]
+
+    def test_cpp_reference_return_with_macro(self) -> None:
+        src = "int& API at(int i) { static int x; return x; }\n"
+        funcs = [s for s in parse_source(src, CPP_LANGUAGE, "a.cpp") if s.kind == "function"]
+        assert [f.name for f in funcs] == ["at"]
+
+    def test_body_extraction_and_lookup_work_for_macro_functions(self) -> None:
+        from originscan.exp.corpus import extract_body
+
+        src = b"void* CMSEXPORT cmsReadTag(cmsHPROFILE h, int s)\n{\n  return h;\n}\n"
+        assert extract_body(src, "cmsio0.c", "cmsReadTag") == "{\n  return h;\n}"
