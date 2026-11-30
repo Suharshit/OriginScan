@@ -11,10 +11,31 @@ trailer_keys:
   - "Generated-by"
 
 # Known AI agent accounts
+# Names match Co-authored-by names and commit authors (case-insensitive, exact).
+# Emails match case-insensitively; "*" is a wildcard.
 agents:
   - name: "GitHub Copilot"
     emails:
       - "copilot@github.com"
+    trailer_keys: []
+
+  # Copilot coding agent and Copilot-suggested commits:
+  # "Co-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>"
+  - name: "Copilot"
+    emails:
+      - "*+copilot@users.noreply.github.com"
+    trailer_keys: []
+
+  # Claude Code: "Co-Authored-By: Claude <model> <noreply@anthropic.com>"
+  - name: "Claude"
+    emails:
+      - "noreply@anthropic.com"
+    trailer_keys: []
+
+  # Cursor background agent
+  - name: "Cursor Agent"
+    emails:
+      - "cursoragent@cursor.com"
     trailer_keys: []
 
   - name: "Dependabot"

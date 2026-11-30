@@ -4,20 +4,24 @@ The bot is the GitHub Action in `action/`. On every pull request it scans the ch
 C/C++ functions, posts **one comment** (updated on each push) and, if configured, sends
 the report to the OriginScan dashboard.
 
-## 1. Allow other repositories to use the action (once)
+## 1. Nothing to set on OriginScan
 
-`Suharshit/OriginScan` is private. In **Settings → Actions → General → Access**, choose
-**"Accessible from repositories owned by the user"**. Repositories you own (for example
-the demo forks) can then use `Suharshit/OriginScan/action@main`.
+`Suharshit/OriginScan` is public, so any repository can use
+`Suharshit/OriginScan/action@main` directly.
 
-## 2. Add secrets to the repository being scanned
+## 2. Add secrets and a variable to the repository being scanned
 
-In that repository: **Settings → Secrets and variables → Actions**:
+In that repository: **Settings → Secrets and variables → Actions**. GitHub gives a
+workflow only its own repository's secrets, so repeat this in every scanned repository.
 
-| Secret | What |
-| --- | --- |
-| `OPENROUTER_API_KEY` | Key for the strong detector (`detector-role: strong`) |
-| `ORIGINSCAN_DASHBOARD_TOKEN` | The dashboard's upload token (`INGEST_TOKEN` on Vercel) |
+| Kind | Name | What |
+| --- | --- | --- |
+| Secret | `OPENROUTER_API_KEY_BOT` | OpenRouter key for the strong detector (`detector-role: strong`) |
+| Secret | `ORIGINSCAN_DASHBOARD_TOKEN` | The dashboard's upload token (`INGEST_TOKEN` on Vercel) |
+| Variable | `ORIGINSCAN_DASHBOARD_URL` | `https://originscan-dashboard.vercel.app` |
+
+`GITHUB_TOKEN` is created by GitHub for each run; the workflow's `pull-requests: write`
+lets it comment.
 
 ## 3. Add the workflow
 
@@ -43,18 +47,19 @@ jobs:
 
       - uses: Suharshit/OriginScan/action@main
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY_BOT }}  # the code reads OPENROUTER_API_KEY
         with:
           detector: llm           # 'fake' = demo mode, no AI model, no key needed
           detector-role: strong   # OpenRouter; 'cheap' needs the Kaggle vLLM server running
-          dashboard-url: https://<your-dashboard>.vercel.app
+          dashboard-url: ${{ vars.ORIGINSCAN_DASHBOARD_URL }}
           dashboard-token: ${{ secrets.ORIGINSCAN_DASHBOARD_TOKEN }}
 ```
 
 ## What the comment shows
 
 - How many changed functions look vulnerable, and how many were written by AI or by a
-  person (from `Co-authored-by` trailers and known bot authors).
+  person: `Co-authored-by` trailers and authors matched against `config/agents.yaml`
+  (Copilot, Claude, Cursor Agent, ...) and GitHub App bots (`name[bot]`).
 - One row per function: who wrote it, how much code was read (`L1 → L2 → L3`), the
   result with the CWE and a link to the flagged line, and how many of the k runs agreed.
 - Tokens of code read, and how much less that is than reading everything for every

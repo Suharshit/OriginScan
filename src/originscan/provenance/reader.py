@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -36,11 +37,12 @@ class ProvenanceResult:
 # Bot / AI detection patterns
 # ---------------------------------------------------------------------------
 
-# Common bot email patterns
+# Bot email patterns: GitHub App accounts only (``name[bot]@users.noreply.github.com``).
+# Not ``*@users.noreply.github.com`` in general: that is also every person's GitHub
+# privacy email, used for all web-UI commits and merges. Named AI identities (Copilot,
+# Claude, ...) live in config/agents.yaml.
 _BOT_EMAIL_PATTERNS = [
-    re.compile(r".*\[bot\]@.*", re.IGNORECASE),
-    re.compile(r".*noreply.*github\.com", re.IGNORECASE),
-    re.compile(r".*bot@.*", re.IGNORECASE),
+    re.compile(r"^[^@]*\[bot\]@", re.IGNORECASE),
 ]
 
 # Common bot name patterns
@@ -125,7 +127,7 @@ def detect_origin(
                     evidence.append(
                         f"Known agent co-author in {commit.sha[:8]}: {name}"
                     )
-                elif email.lower() in [e.lower() for e in agent_emails]:
+                elif _email_matches(email, agent_emails):
                     ai_signals += 1
                     evidence.append(
                         f"Known agent email in {commit.sha[:8]}: {email}"
@@ -146,6 +148,11 @@ def detect_origin(
             ai_signals += 1
             evidence.append(
                 f"Known agent author in {commit.sha[:8]}: {commit.author_name}"
+            )
+        elif _email_matches(commit.author_email, agent_emails):
+            ai_signals += 1
+            evidence.append(
+                f"Known agent email in {commit.sha[:8]}: {commit.author_email}"
             )
         else:
             human_signals += 1
@@ -207,3 +214,10 @@ def _is_bot_name(name: str) -> bool:
 
 def _is_bot_email(email: str) -> bool:
     return any(p.match(email) for p in _BOT_EMAIL_PATTERNS)
+
+
+def _email_matches(email: str, patterns: list[str]) -> bool:
+    """Case-insensitive match against agents.yaml emails; ``*`` is a wildcard, so
+    ``*+Copilot@users.noreply.github.com`` matches Copilot's numbered address."""
+    e = email.strip().lower()
+    return bool(e) and any(fnmatchcase(e, p.strip().lower()) for p in patterns)
