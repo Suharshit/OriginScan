@@ -63,6 +63,7 @@ from originscan.exp.llm import (
     LLMCall,
     LLMDetector,
     QuotaExhaustedError,
+    prepare_runtime,
 )
 
 if TYPE_CHECKING:
@@ -406,6 +407,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     ap.add_argument("--workers", type=int, default=None,
                     help="parallel calls (default: detectors.<role>.serve.concurrency or 1)")
     args = ap.parse_args(argv)
+    if env is None:
+        prepare_runtime(Path(".env"))
 
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     paths = cfg["paths"]
