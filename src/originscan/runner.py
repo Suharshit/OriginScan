@@ -16,7 +16,7 @@ import hashlib
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from originscan.context.builders import build_context
 from originscan.context.tokens import TokenCounter, create_counter
@@ -128,6 +128,11 @@ class RunResult:
     total_build_time_ms: float = 0.0
     total_detect_time_ms: float = 0.0
     errors: list[str] = field(default_factory=list)
+    functions: list[dict[str, Any]] = field(default_factory=list)
+    """Per scanned function (scan only): name, repo-relative file, lines, origin,
+    origin evidence and the L3 context size, for the PR comment and dashboard."""
+    detector: dict[str, Any] = field(default_factory=dict)
+    """Detector used (scan only): kind, role, model_id, k."""
 
 
 # ---------------------------------------------------------------------------

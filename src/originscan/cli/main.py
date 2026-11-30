@@ -74,7 +74,7 @@ def scan(
     import time
     from pathlib import Path
 
-    from originscan.context.builders import PathResolver
+    from originscan.context.builders import PathResolver, build_context
     from originscan.context.callgraph import CallGraph
     from originscan.context.diff import map_hunks_to_functions, parse_diff
     from originscan.context.index import RepoIndex
@@ -211,18 +211,29 @@ def scan(
         total_slots=len(changed_funcs),
     )
 
+    run_result.detector = {
+        "kind": detector_kind,
+        "role": detector_role if detector_kind == "llm" else None,
+        "model_id": getattr(getattr(detector, "inner", None), "model_id", "fake"),
+        "k": getattr(detector, "k", 1),
+    }
+
     for cf in changed_funcs:
         # slot_id needs absolute path for PathResolver
         abs_file = (repo_path / cf.file).as_posix()
         slot_id = f"{cf.name}@{abs_file}"
 
         # 1. Provenance: detect origin
+        evidence: list[str] = []
+        origin_conf = 0.0
         try:
             commits = git.commits_for_lines(
                 cf.file, cf.start_line, cf.end_line
             )
             prov = detect_origin(commits)
             origin = prov.origin
+            evidence = list(prov.evidence)
+            origin_conf = prov.confidence
         except Exception:
             logger.warning(
                 "Git metadata unavailable for %s, "
@@ -230,6 +241,27 @@ def scan(
                 slot_id,
             )
             origin = "unknown"
+
+        # Size of the full L3 context, to report tokens saved by not always reading it
+        try:
+            l3_tokens: int | None = build_context(
+                slot_id, "L3", resolver=resolver, counter=counter,
+                graph=graph, index=idx,
+            )["tokens"]
+        except Exception:
+            l3_tokens = None
+        run_result.functions.append({
+            "slot_id": slot_id,
+            "name": cf.name,
+            "file": cf.file,
+            "start_line": cf.start_line,
+            "end_line": cf.end_line,
+            "change_type": cf.change_type,
+            "origin": origin,
+            "origin_confidence": origin_conf,
+            "origin_evidence": evidence,
+            "l3_tokens": l3_tokens,
+        })
 
         # 2. Start level from policy
         start_level = pol.choose_level(origin)
@@ -305,6 +337,69 @@ def scan(
     if fail_on_findings and run_result.total_findings > 0:
         raise typer.Exit(1)
     raise typer.Exit(0)
+
+
+@app.command()
+def comment(
+    report: str = typer.Option(..., help="report.json written by scan"),
+    out: str = typer.Option("comment.md", help="Where to write the comment body"),
+    repo_slug: str | None = typer.Option(None, "--repo-slug", help="owner/name, for links"),
+    sha: str | None = typer.Option(None, help="Head commit, for links to lines"),
+    dashboard_url: str | None = typer.Option(
+        None, "--dashboard-url", help="Link to this PR in the dashboard"
+    ),
+) -> None:
+    """Render the PR bot comment (Markdown) from a scan's report.json."""
+    import json
+    from pathlib import Path
+
+    from originscan.report.pr_comment import render_pr_comment
+
+    data = json.loads(Path(report).read_text(encoding="utf-8"))
+    body = render_pr_comment(data, repo=repo_slug, sha=sha, dashboard_url=dashboard_url)
+    Path(out).write_text(body, encoding="utf-8")
+    typer.echo(f"Comment: {out}")
+
+
+@app.command()
+def upload(
+    report: str = typer.Option(..., help="report.json written by scan"),
+    url: str = typer.Option(..., envvar="ORIGINSCAN_DASHBOARD_URL",
+                            help="Dashboard base URL"),
+    token: str = typer.Option(..., envvar="ORIGINSCAN_DASHBOARD_TOKEN",
+                              help="Upload token (secret)"),
+    repo_slug: str = typer.Option(..., "--repo-slug", help="owner/name"),
+    pr: int = typer.Option(..., help="Pull request number"),
+    sha: str = typer.Option(..., help="Head commit"),
+    title: str = typer.Option("", help="Pull request title"),
+    pr_url: str = typer.Option("", "--pr-url", help="Pull request URL"),
+    author: str = typer.Option("", help="Pull request author"),
+) -> None:
+    """Send a scan's report to the OriginScan dashboard. Prints the PR page URL."""
+    import json
+    import urllib.error
+    import urllib.request
+    from pathlib import Path
+
+    from originscan.report.pr_comment import summarize
+
+    data = json.loads(Path(report).read_text(encoding="utf-8"))
+    payload = {
+        "repo": repo_slug, "pr_number": pr, "head_sha": sha, "pr_title": title,
+        "pr_url": pr_url, "author": author, "summary": summarize(data), "report": data,
+    }
+    base = url.rstrip("/")
+    req = urllib.request.Request(
+        f"{base}/api/ingest", data=json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode("utf-8") or "{}")
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        typer.echo(f"Upload failed: {e}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(body.get("url") or f"{base}/repos/{repo_slug}/pull/{pr}")
 
 
 def _llm_detector(role: str, config: str | None, runs: int | None) -> Any:
