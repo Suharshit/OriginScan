@@ -67,6 +67,8 @@ originscan_out/
 # P5 experiment data (slots, labels, split, grid, response cache)
 # ==============================
 data/
+# Kaggle notebook download bundle (its files belong in data/grid and analysis/out)
+originscan_*outputs*.zip
 # ...except the dashboard's sample data and pilot table, which are committed
 !dashboard/data/
 
