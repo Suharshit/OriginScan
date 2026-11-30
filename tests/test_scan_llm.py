@@ -185,3 +185,27 @@ def test_prepare_runtime_reads_env_without_overriding(tmp_path, monkeypatch) -> 
 
     assert os.environ["A_KEY"] == "already-set" and os.environ["B_KEY"] == "quoted"
     monkeypatch.delenv("B_KEY")
+
+
+def test_near_change_functions_are_skipped_unless_asked(diff_file, tmp_path, monkeypatch) -> None:
+    from originscan.context import diff as diff_mod
+    from originscan.context.diff import ChangedFunction
+
+    real = diff_mod.map_hunks_to_functions
+
+    def with_neighbour(hunks, symbols):
+        found = real(hunks, symbols)
+        return found + [ChangedFunction("log_message", "utils.c", 12, 14, "near_change", [])]
+
+    monkeypatch.setattr(diff_mod, "map_hunks_to_functions", with_neighbour)
+    out = tmp_path / "a"
+    res = scan(diff_file, out)
+    assert res.exit_code == 0, res.output
+    names = [f["name"] for f in json.loads((out / "report.json").read_text())["functions"]]
+    assert names == ["compute_hash"]
+
+    out2 = tmp_path / "b"
+    res2 = scan(diff_file, out2, "--include-nearby")
+    assert res2.exit_code == 0, res2.output
+    names2 = [f["name"] for f in json.loads((out2 / "report.json").read_text())["functions"]]
+    assert names2 == ["compute_hash", "log_message"]
