@@ -34,8 +34,9 @@ database: use it to work offline, or as a fallback in a demo. Without it, copy
 1. New project from this GitHub repository, **Root Directory: `dashboard`**.
 2. Environment variables:
    - `SUPABASE_URL` = `https://pveabspuwrplaacwcyko.supabase.co`
-   - `SUPABASE_SERVICE_KEY` = the project's `service_role` key (Supabase → Project
-     Settings → API). Server only; the browser never sees it.
+   - `SUPABASE_SERVICE_KEY` = the project's **secret key** (`sb_secret_…`, Supabase →
+     Project Settings → API Keys). A legacy `service_role` key also works. Not the
+     publishable key. Server only; the browser never sees it.
    - `INGEST_TOKEN` = a long random string. Put the same value in each scanned
      repository as the secret `ORIGINSCAN_DASHBOARD_TOKEN`.
 3. Deploy, then set the Action's `dashboard-url` to the Vercel URL.

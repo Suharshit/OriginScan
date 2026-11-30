@@ -23,7 +23,9 @@ async function rest(path: string, init: RequestInit = {}): Promise<Response> {
     cache: "no-store",
     headers: {
       apikey: KEY,
-      Authorization: `Bearer ${KEY}`,
+      // Legacy service_role keys are JWTs and also go in Authorization. New secret keys
+      // (sb_secret_...) are not JWTs: Supabase reads them from the apikey header only.
+      ...(KEY.startsWith("eyJ") ? { Authorization: `Bearer ${KEY}` } : {}),
       "Content-Type": "application/json",
       ...(init.headers || {}),
     },
