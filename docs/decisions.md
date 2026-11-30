@@ -221,3 +221,27 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
   overflow. Judge quality only in the dev pilot with the real prompt.
 - **Families (RQ4):** cheap detector Qwen, same family as generator g1 (Qwen 3.8 27B).
 
+
+### 2026-11-30 · D2 prompt as a versioned file; detector temperature fixed at 0.7 (P5-01)
+
+- **Prompt file:** the D2 prompt now lives in `src/originscan/exp/prompts/d2_v1.txt`
+  (a `=== system ===` and a `=== user ===` section; the user section has `{context}` once).
+  The text is byte-for-byte the prompt that was inline in `exp/llm.py`, so it keeps the name
+  `d2_v1`. `PROMPT_VERSION` names the file and is part of every cache key and grid row.
+- **Rule:** a released prompt file is never edited. A change goes into a new file
+  (`d2_v2.txt`) with `PROMPT_VERSION` bumped. A test pins the sha256 of `d2_v1.txt` so an
+  accidental edit fails CI. Line endings are normalised to LF on load, so a Windows CRLF
+  checkout gives the same prompt and the same cache keys.
+- **Detector temperature: 0.7**, the same for every detector, level and run
+  (`temperature.detector` in `config/experiment.yaml`).
+  - Not `null`: that left each provider to use its own default (vLLM takes the model's
+    generation config, most APIs use 1.0), so the setting was not fixed or recorded.
+  - Not 0: confidence is 3-run agreement (`runs_per_call: 3`). With greedy decoding the
+    three runs are near-identical, so agreement would be ~3/3 everywhere and carry no
+    signal. A temperature above 0 lets the runs disagree when the model is unsure.
+  - 0.7 is Qwen's recommended sampling temperature for the cheap detector, and a
+    common middle value for the strong detector. Other sampling settings (top_p, top_k)
+    stay at provider defaults and are not tuned.
+- **Effect:** replies cached with the old `null` temperature are not reused, because
+  temperature is part of the cache key. Nothing in the grid used them.
+- Generator temperature stays `null` until `exp/generate.py` (P5-08).

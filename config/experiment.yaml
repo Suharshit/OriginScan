@@ -82,8 +82,8 @@ providers:
     api_key_env: VLLM_API_KEY
     rpm: null          # no rate limit; Kaggle quota is 30 GPU h/week
 temperature:
-  detector: null
-  generator: null
+  detector: 0.7      # fixed for every detector and level; > 0 so the k runs can disagree (docs/decisions.md, 2026-11-30)
+  generator: null    # set in P5-08 with exp/generate.py
 
 runs_per_call: 3   # k, for 3-run agreement confidence
 

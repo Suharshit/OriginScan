@@ -39,26 +39,36 @@ if TYPE_CHECKING:
 
     from originscan.interfaces import Context
 
+PROMPTS_DIR = Path(__file__).parent / "prompts"
+
 PROMPT_VERSION = "d2_v1"
-"""Bump whenever SYSTEM_PROMPT or USER_TEMPLATE change; it is part of the cache key."""
+"""Name of the prompt file in ``prompts/`` (without ``.txt``); part of the cache key.
+Never edit a released prompt file: copy it to ``d2_v2.txt``, change that, and bump this."""
 
-SYSTEM_PROMPT = """\
-You are a security auditor for C and C++ code. You are shown one TARGET FUNCTION,
-sometimes with surrounding context from the same repository. Decide whether the
-TARGET FUNCTION contains a security vulnerability. Use the context only to
-understand the target; do not report problems that are only in the context.
+_SECTION = re.compile(r"^=== (system|user) ===$", re.MULTILINE)
 
-Answer with exactly one JSON object and nothing else:
-{"vulnerable": true or false,
- "cwe": "CWE-<number>" or null,
- "line": <line number inside the target function, counting its first line as 1> or null,
- "confidence": <number from 0 to 1>,
- "reason": "<one short sentence>"}"""
 
-USER_TEMPLATE = """\
-{context}
+def load_prompt(version: str, prompts_dir: Path = PROMPTS_DIR) -> tuple[str, str]:
+    """Read ``prompts/<version>.txt`` and return ``(system, user_template)``.
 
-Is the TARGET FUNCTION vulnerable? Reply with the JSON object only."""
+    The file has two sections, each starting with a ``=== system ===`` or ``=== user ===``
+    line. The user template must contain ``{context}`` exactly once. Line endings are
+    normalised to ``\\n`` so a CRLF checkout on Windows gives the same prompt (and the
+    same cache keys) as Linux.
+    """
+    path = prompts_dir / f"{version}.txt"
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    parts = _SECTION.split(text)
+    # parts = [before, name1, body1, name2, body2]
+    if len(parts) != 5 or parts[0].strip() or (parts[1], parts[3]) != ("system", "user"):
+        raise ValueError(f"{path}: expected a '=== system ===' then a '=== user ===' section")
+    system, user = parts[2].strip("\n"), parts[4].strip("\n")
+    if user.count("{context}") != 1:
+        raise ValueError(f"{path}: the user section must contain {{context}} exactly once")
+    return system, user
+
+
+SYSTEM_PROMPT, USER_TEMPLATE = load_prompt(PROMPT_VERSION)
 
 STATUS_OK = "ok"
 STATUS_PARSE_ERROR = "parse_error"
@@ -332,7 +342,7 @@ class LLMDetector:
     def messages(ctx: Context) -> list[dict[str, str]]:
         return [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": USER_TEMPLATE.format(context=ctx["text"])},
+            {"role": "user", "content": USER_TEMPLATE.replace("{context}", ctx["text"])},
         ]
 
     def cache_key(self, ctx: Context, run: int) -> str:
