@@ -69,6 +69,10 @@ def scan(
         None, "--runs",
         help="k runs per call for --detector llm (default: runs_per_call)",
     ),
+    include_nearby: bool = typer.Option(
+        False, "--include-nearby",
+        help="Also scan unchanged functions within 3 lines of an edit",
+    ),
 ) -> None:
     """Scan a diff or PR for vulnerabilities."""
     import time
@@ -178,6 +182,9 @@ def scan(
                 all_symbols.append(dc_replace(sym, file=rel))
 
     changed_funcs = map_hunks_to_functions(hunks, all_symbols)
+    if not include_nearby:
+        # "near_change" functions were not edited, only sit next to an edit
+        changed_funcs = [f for f in changed_funcs if f.change_type != "near_change"]
     if not changed_funcs:
         typer.echo("No functions affected by diff.")
         raise typer.Exit(0)
