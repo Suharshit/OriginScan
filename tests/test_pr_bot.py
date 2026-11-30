@@ -62,7 +62,10 @@ def test_comment_reads_like_a_review() -> None:
     assert "72% less than reading everything" in md  # 1 - 1350/4800
     assert "[`copy`](https://github.com/acme/w/blob/abc/src/a.c#L10)" in md
     line13 = "https://github.com/acme/w/blob/abc/src/a.c#L13"
-    assert f"**Vulnerable** · CWE-787 · [line 13]({line13})" in md
+    assert f"**CRITICAL** · CWE-787 · [line 13]({line13})" in md
+    assert "## originscan · security review" in md
+    assert "`ORIGIN →` AI · Co-authored-by: Copilot · line 13" in md
+    assert "| Clear |" in md
     assert "| L1 → L2 |" in md and "3/3 runs agree" in md
     assert "2/3 runs agree → not sure enough, read more code" in md
     assert "Co-authored-by: Copilot" in md

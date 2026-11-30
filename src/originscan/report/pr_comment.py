@@ -1,7 +1,7 @@
 """PR comment for the GitHub bot, rendered from a scan's ``report.json``.
 
-One row per changed function (its final escalation step), written for readers who are
-not security experts:
+One row per changed function (its final escalation step). Brand voice (docs/brand.md):
+precise, brief, evidence first; CRITICAL only for vulnerable code.
 
 - 🔴 / 🟢 verdict, with the CWE and a link to the flagged line;
 - 🤖 AI / 👤 human / ❔ unknown: who wrote the function (commit trailers, bot authors);
@@ -98,7 +98,7 @@ def render_pr_comment(
             return None
         return f"https://github.com/{repo}/blob/{sha}/{file}" + (f"#L{line}" if line else "")
 
-    out = [MARKER, "", "## 🛡️ OriginScan security review", ""]
+    out = [MARKER, "", "## originscan · security review", ""]
     if not rows:
         out += ["No changed C/C++ functions to check in this pull request.", ""]
     else:
@@ -124,9 +124,9 @@ def render_pr_comment(
                 if r["line"]:
                     lu = link(r["file"], r["line"])
                     where = f" · [line {r['line']}]({lu})" if lu else f" · line {r['line']}"
-                result = f"**Vulnerable** · {r['cwe'] or 'CWE ?'}{where}"
+                result = f"**CRITICAL** · {r['cwe'] or 'CWE ?'}{where}"
             else:
-                result = "Looks safe"
+                result = "Clear"
             out.append(
                 f"| {'🔴' if r['vulnerable'] else '🟢'} | {fn}<br><sub>{r['file']}</sub> "
                 f"| {_ORIGIN.get(r['origin'], '❔ Unknown')} | {' → '.join(r['levels'])} "
@@ -135,7 +135,9 @@ def render_pr_comment(
         for r in rows:
             out.append(f"**`{r['name']}`**")
             ev = "; ".join(r["origin_evidence"]) or "no AI marker in its commits"
-            out.append(f"- Written by: {_ORIGIN.get(r['origin'], '❔ Unknown')} ({ev})")
+            word = {"ai": "AI", "human": "Human"}.get(r["origin"], "Unknown")
+            at = f" · line {r['line']}" if r["vulnerable"] and r["line"] else ""
+            out.append(f"- `ORIGIN →` {word} · {ev}{at}")
             for i, (lv, c) in enumerate(zip(r["levels"], r["confidences"], strict=True)):
                 step = f"- Read {_LEVEL_TEXT.get(lv, lv)} ({lv}): {_agree(c, s['k'])}"
                 if i < len(r["levels"]) - 1:
