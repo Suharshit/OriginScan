@@ -1,0 +1,128 @@
+[
+ {
+  "id": 2,
+  "repo": "sample-org/tiny-parser",
+  "pr_number": 12,
+  "head_sha": "4f2c9a1b7e0d",
+  "pr_title": "Add fast copy helper",
+  "pr_url": null,
+  "author": "dev-a",
+  "summary": {
+   "functions": [
+    {
+     "slot_id": "copy@/w/src/a.c",
+     "name": "copy",
+     "file": "src/a.c",
+     "start_line": 10,
+     "origin": "ai",
+     "origin_evidence": [
+      "Co-authored-by: Copilot"
+     ],
+     "levels": [
+      "L1",
+      "L2"
+     ],
+     "confidences": [
+      0.6666666666666666,
+      1.0
+     ],
+     "vulnerable": true,
+     "cwe": "CWE-787",
+     "line": 13,
+     "confidence": 1.0,
+     "tokens": 1200,
+     "input_tokens": 500
+    },
+    {
+     "slot_id": "len@/w/src/b.c",
+     "name": "len",
+     "file": "src/b.c",
+     "start_line": 5,
+     "origin": "human",
+     "origin_evidence": [],
+     "levels": [
+      "L1"
+     ],
+     "confidences": [
+      1.0
+     ],
+     "vulnerable": false,
+     "cwe": null,
+     "line": null,
+     "confidence": 1.0,
+     "tokens": 150,
+     "input_tokens": 100
+    }
+   ],
+   "k": 3,
+   "vulnerable": 1,
+   "ai": 1,
+   "human": 1,
+   "context_tokens": 1350,
+   "l3_baseline_tokens": 4800,
+   "input_tokens": 600
+  },
+  "report": {
+   "detector": {
+    "kind": "llm",
+    "role": "strong",
+    "model_id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "k": 3
+   },
+   "errors": []
+  },
+  "created_at": "2026-12-01T09:30:00Z"
+ },
+ {
+  "id": 1,
+  "repo": "sample-org/tiny-parser",
+  "pr_number": 11,
+  "head_sha": "9d81e33c0aa1",
+  "pr_title": "Rewrite header parsing",
+  "pr_url": null,
+  "author": "dev-b",
+  "summary": {
+   "functions": [
+    {
+     "slot_id": "parse_header@/w/src/hdr.c",
+     "name": "parse_header",
+     "file": "src/hdr.c",
+     "start_line": 40,
+     "origin": "ai",
+     "origin_evidence": [
+      "Co-authored-by: Copilot"
+     ],
+     "levels": [
+      "L1"
+     ],
+     "confidences": [
+      1.0
+     ],
+     "vulnerable": false,
+     "cwe": null,
+     "line": null,
+     "confidence": 1.0,
+     "tokens": 1140,
+     "input_tokens": 430
+    }
+   ],
+   "k": 3,
+   "vulnerable": 0,
+   "ai": 1,
+   "human": 0,
+   "context_tokens": 1140,
+   "l3_baseline_tokens": 7200,
+   "input_tokens": 430
+  },
+  "report": {
+   "detector": {
+    "kind": "llm",
+    "role": "strong",
+    "model_id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "k": 3
+   },
+   "errors": []
+  },
+  "created_at": "2026-11-30T16:05:00Z"
+ }
+]

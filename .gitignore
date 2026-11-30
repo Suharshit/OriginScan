@@ -67,6 +67,8 @@ originscan_out/
 # P5 experiment data (slots, labels, split, grid, response cache)
 # ==============================
 data/
+# ...except the dashboard's sample data and pilot table, which are committed
+!dashboard/data/
 
 # ==============================
 # OS files
