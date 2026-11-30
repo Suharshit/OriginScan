@@ -348,6 +348,25 @@ def swap_body(source: bytes, lang: Language, version: VersionSource, body: str) 
     return source[: old.start_byte] + new.encode("utf-8") + source[old.end_byte :]
 
 
+def extract_body(source: bytes, file: str, function: str) -> str:
+    """Return the ``{...}`` body of the one definition of *function* in *source*.
+
+    The inverse of :func:`swap_body`; used by scripts/make_slots.py to store human
+    bodies. Line endings are normalised to LF.
+    """
+    lang = detect_language(Path(file))
+    if lang is None:
+        raise ValueError(f"unsupported file type: {file}")
+    version = VersionSource("human", function, file, Path(file))
+    target = _only_function(parse_source(source, lang, file), version)
+    node = _function_node(Parser(lang).parse(source).root_node, target)
+    body = node.child_by_field_name("body") if node is not None else None
+    if body is None:
+        raise ValueError(f"{function}@{file}: function body not found")
+    text = source[body.start_byte : body.end_byte].decode("utf-8")
+    return text.replace("\r\n", "\n")
+
+
 def _language(version: VersionSource) -> Language:
     lang = detect_language(Path(version.file))
     if lang is None:
