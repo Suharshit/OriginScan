@@ -11,7 +11,9 @@ See design.md §5.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from originscan.context.parser import C_LANGUAGE, CPP_LANGUAGE, Symbol
@@ -419,7 +421,7 @@ def build_l3(
     assembled_tokens = l2_ctx["tokens"]
     items = list(l2_ctx["items"])
 
-    fn_id = graph.fn_id_for(target)
+    fn_id = _graph_fn_id(graph, index, target)
 
     # Collect cross-file callees and callers
     # Separate non-ambiguous (priority) from ambiguous (included last)
@@ -526,6 +528,25 @@ def build_l3(
 # ---------------------------------------------------------------------------
 # Top-level build_context
 # ---------------------------------------------------------------------------
+
+
+def _graph_fn_id(graph: CallGraph, index: RepoIndex, target: Symbol) -> str:
+    """The call-graph id of *target*.
+
+    The graph keys functions by their path relative to the index root
+    (``name@src/kv.c:12-25``), but a resolver may hand over the target with an
+    absolute path (``scan`` builds slot ids from absolute paths). Without this the
+    lookup misses and L3 silently adds no callers or callees.
+    """
+    fn_id = graph.fn_id_for(target)
+    if graph.get_symbol(fn_id) is not None:
+        return fn_id
+    try:
+        rel = Path(target.file).resolve().relative_to(Path(index.root).resolve())
+    except (ValueError, OSError):
+        return fn_id
+    alt = graph.fn_id_for(dataclasses.replace(target, file=rel.as_posix()))
+    return alt if graph.get_symbol(alt) is not None else fn_id
 
 
 def build_context(

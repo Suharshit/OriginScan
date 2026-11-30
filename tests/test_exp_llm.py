@@ -44,6 +44,11 @@ CTX = Context(text="// === TARGET FUNCTION (a.c:1-3) ===\nint f(){return 0;}", t
          False, None, None, 1.0),
         ('{"reason": "has {braces} in \\"text\\"", "vulnerable": true, "cwe": null}',
          True, None, None, None),
+        # The reason quotes C escapes that JSON does not allow (seen from Nemotron on
+        # the demo PR); a valid \\ before x and a bad \u must survive too.
+        (r'{"vulnerable": true, "cwe": "CWE-121", "line": 12, "confidence": 0.9, '
+         r'"reason": "the \x case and \0 skip past the end; \\x and é are fine, \uZZ"}',
+         True, "CWE-121", 12, 0.9),
     ],
 )
 def test_parse_reply_variants(reply, vulnerable, cwe, line, conf) -> None:

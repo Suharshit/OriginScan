@@ -440,3 +440,26 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
 - Files: grid and manifest in `data/grid/` (not committed), table in `analysis/out/`.
   Parse warnings for `cmsxform.c` (Little-CMS macros) during context building are
   tree-sitter recovery, not failures; all srb-50833 calls are ok.
+
+### 2026-11-30 · Two scan bugs found on the demo PR: L3 path lookup and JSON escapes (P4-02)
+
+Found with the new failed-run warnings (#32) after re-running the bot on OriginScanDemo
+PR #1.
+
+- **L3 added nothing in `scan`.** The call graph keys functions by repo-relative path
+  (`kv_trim@src/kv.c:12-25`); `scan` builds slot ids from absolute paths, so the L3 lookup
+  missed and L3 = L2 for every function. The PR comment said "L1 → L2 → L3" but the
+  detector saw the same code each time. **Fix** (`context/builders.py`): when the id is not
+  in the graph, retry with the path relative to the index root. On the demo, `kv_trim` L3
+  goes from 155 to 578 tokens (its callers); `kv_unescape` has no callers yet, so its L3
+  stays the function alone.
+- **Study not affected:** the grid uses `CorpusResolver`, whose ids already match (mini grid
+  L3 ≈ 7× L1 tokens).
+- **Replies lost to invalid JSON escapes.** A reply explaining C code wrote `'\x'` inside
+  the JSON `reason` string; strict `json.loads` rejected it and the whole verdict counted as
+  `parse_error` (1 of 3 runs for `kv_unescape` at every level). **Fix**
+  (`exp/llm.py`): on a decode error, retry once with invalid backslash escapes kept
+  literally. Valid escapes are untouched.
+- **Pre-registration:** the parser is how a reply is read, not what is asked or how it is
+  scored (a parsed verdict still counts; a failed one is still incorrect), so this is not a
+  deviation. Effect on the mini grid: none (180/180 already parsed).

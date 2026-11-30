@@ -87,9 +87,14 @@ Show the pilot table. Say exactly this much and no more:
   three runs at temperature 0.7 on a free hosted model. In one run `kv_trim` came out
   clear (2/3 agree), in another it was flagged for a missing NULL check (3/3). That is
   why confidence is shown, and why the bot reads more code when the runs disagree.
-- **"Why does a CRITICAL finding say 1/3 runs agree?"** In the posted run, one of the
-  three calls to the free model failed, and the other two split. A tie is flagged for
-  review rather than dropped. Failed calls now show up as warnings in the Action log.
+- **"Why only 2/3 (or 1/3) runs agree?"** Either the runs disagreed, or a call to the
+  free model failed or gave a reply that could not be read; a failed run counts as not
+  agreeing, and a tie is flagged for review rather than dropped. Each failed run is
+  logged in the Action log with its reason.
+- **"Did it really read more code at L2 and L3?"** Only when there is more to read. L2
+  adds the same-file types, macros and helpers the function uses; L3 adds its callers
+  and callees. `kv_trim` gains its two callers at L3; `kv_unescape` is new and nothing
+  calls it yet, so every level shows the function alone.
 - **"How does it know the code is AI-written?"** Commit trailers and known agent
   co-authors and bot authors (Copilot, Claude, Cursor, Devin, … in `config/agents.yaml`).
   AI code committed without any trailer looks human, and squash merges that strip
