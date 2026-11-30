@@ -245,3 +245,43 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
 - **Effect:** replies cached with the old `null` temperature are not reused, because
   temperature is part of the cache key. Nothing in the grid used them.
 - Generator temperature stays `null` until `exp/generate.py` (P5-08).
+
+### 2026-11-30 · Runner and results grid: `exp/run.py` (P5-03)
+
+- **One command:** `python -m originscan.exp.run --detector cheap` reads `slots.csv` and
+  `split.csv` and writes `data/grid/<run_id>.parquet` plus `<run_id>.manifest.json`.
+  `--detector fake` is a dry run with P4's `FakeDetector` (no API calls). Filters:
+  `--levels`, `--runs`, `--variants`, `--split`, `--limit`, `--workers`.
+- **Not a wrapper of P4's `run_experiment`:** it takes one index and call graph for every
+  slot, but the grid spans many repos and two commits per slot. The runner calls
+  `build_context` itself with the same arguments (`resolver=CorpusResolver`, `caps=`,
+  `counter=`, `index=`/`graph=` from `graphs_for`). P4's code is unchanged.
+- **Repos:** the clone is `data/repos/<owner>__<name>/` (P2-02). Each commit is checked out
+  as a detached git worktree `data/repos/<owner>__<name>@<sha12>/`, so human-pre (parent
+  commit) and human-post / AI (fixing commit) each get their own tree and L3 index. The
+  runner checks the worktree's HEAD before using it.
+- **Context is built once per (version, level)** and sent to every detector k times. Runs
+  are numbered 1..k. Calls run in a thread pool; the default is
+  `detectors.<role>.serve.concurrency` (4 for the cheap detector, per the Nov 2 pilot).
+  The per-provider throttle in `exp/llm.py` now holds a lock so threads share it safely.
+- **Resume:** rerun with the same `--run-id`. Rows with status `ok`, `parse_error` or
+  `too_large` are kept; `error` and `context_error` rows are retried. A retry reads the
+  reply cache first, so a call that already succeeded is not paid for again. Adding slots
+  to `slots.csv` and resuming adds only their calls.
+- **One grid = one config:** the manifest stores a config hash (SHA-256 of the parsed
+  `experiment.yaml` plus detectors, levels, k and tokenizer). Resuming a run id with a
+  different hash is refused; start a new run id instead.
+- **Failures are rows:** a context that cannot be built (clone missing, function not
+  found) gives `status=context_error` rows with empty predictions, and the error text goes
+  in the manifest. A daily-quota error stops the run cleanly: the grid is saved, the
+  manifest says `stopped` and why, and the exit code is 1.
+- **Grid file:** fixed Arrow schema (so an all-null column keeps its type), rows sorted by
+  (version_id, detector, level, run), written atomically every 25 new rows and at the end.
+- **Manifest:** run id, git commit (with `-dirty` if tracked files changed), config hash,
+  per-detector model ID, provider, prompt version and temperature, caps, tokenizer,
+  levels, k, `seed: null` (sampling is not seeded; k runs at a fixed temperature instead),
+  workers, SHA-256 of `slots.csv` and `split.csv`, row counts, statuses, errors.
+- **Cost:** `cost_usd` is 0 for every current model (all free tiers). `run_grid(prices=)`
+  takes USD per 1M tokens if a paid model is added; the budget guard is still to do.
+- `slots.csv` is now read and checked by `corpus.read_slots` (column order, `version_id`
+  format, origin/generator/variant agree, normalised repo, full 40-character SHA).
