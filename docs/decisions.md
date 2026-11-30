@@ -285,3 +285,49 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
   takes USD per 1M tokens if a paid model is added; the budget guard is still to do.
 - `slots.csv` is now read and checked by `corpus.read_slots` (column order, `version_id`
   format, origin/generator/variant agree, normalised repo, full 40-character SHA).
+
+### 2026-11-30 · Demo slots, clones and slots.csv done by P5 as stand-ins (P2-01, P2-02, P5-02)
+
+- **Why P5 did P2's tasks:** P5-04 (mini grid, Dec 2) needs them, and the plan's rule is
+  that P5 never waits; a stand-in that is replaced if P2's own files appear. If P2 later
+  ships a different list, this rule decides which one is used and the swap is logged here.
+- **P2-01 rule** (`scripts/pick_demo_slots.py`): dev split; only the four small dev repos
+  file/file, mm2/little-cms, blosc/c-blosc2, libredwg/libredwg; known CWE; body ≤ 160
+  lines; greedy round-robin over the repos taking the least-used CWE first, then an unused
+  function, then the smallest task id. Excluded: 910 and 43601 (`cmsReadTag`), because
+  Little-CMS declares it `void* CMSEXPORT cmsReadTag(...)` and P4's parser does not see the
+  function, so neither its body nor its context can be built. Reported to P4 (P4-06).
+- **The 10 slots:** 42227, 1065, 26171, 59523, 50833, 59438, 31705, 49386, 2242, 34259.
+  4 repos; CWEs 122 ×3, 457 ×2, 120, 476, 416, 590, 1284.
+- **P2-02** (`scripts/clone_demo_repos.py`): partial clones (`--filter=blob:none`) under
+  `data/repos/<owner>__<name>/`; the parent is the fixing commit's first parent; both are
+  checked out as worktrees `<owner>__<name>@<sha12>` (the layout `exp/run.py` uses).
+  Writes `data/demo_commits.csv`.
+- **P5-02** (`scripts/make_slots.py`): 20 human rows (pre = parent, post = fixing) and
+  bodies `data/bodies/<slot_id>/human-{pre,post}.c` (the `{...}` block, via the new
+  `corpus.extract_body`). Existing AI rows are kept. Every pre body differs from its post
+  body. CWE family is a coarse map (memory, lifetime, init, null, integer, other).
+- **Dry run** (`--detector fake`, all levels, k = 3): 180/180 rows, 0 context errors.
+
+### 2026-11-30 · L3 token check with Qwen's tokenizer: max-model-len 20,480, max_tokens 1,024 (P4-04)
+
+- **Measured** (`scripts/token_check.py`, 20 demo versions, full prompt with the chat
+  template, Qwen2.5-Coder tokenizer):
+
+| Level | cl100k p50 / p95 / max | Qwen prompt p50 / p95 / max |
+| --- | --- | --- |
+| L1 | 954 / 1,682 / 1,682 | 1,136 / 1,879 / 1,879 |
+| L2 | 1,092 / 3,500 / 3,502 | 1,296 / 3,729 / 3,731 |
+| L3 | 9,181 / 14,978 / 14,987 | 9,530 / 15,376 / 15,385 |
+
+- vLLM rejects a request when prompt + `max_tokens` > `--max-model-len`. With 16,384 and
+  the default `max_tokens` 2,048, a prompt must be ≤ 14,336: **2 of 20 L3 prompts did not
+  fit** (srb-59523, libredwg). Qwen/cl100k on L3 is 1.04 median but up to 1.37, so a full
+  corpus L3 near the 15k cap could reach ~20.5k Qwen tokens.
+- **Decision:** keep the L3 cap (15,000 cl100k) and raise `--max-model-len` to **20,480**
+  (the Nov 2 pilot noted it fits in 2× T4 memory); set the cheap detector's `max_tokens`
+  to **1,024** (the reply is one JSON object; the Nov 2 pilot used 200). Prompt room is now
+  19,456 tokens = 1.30 × the L3 cap. Re-check: **0/20 over**.
+- **To do on Kaggle:** start vLLM with `--max-model-len 20480` and confirm it loads; if it
+  does not, fall back to 18,432 (still fits every demo prompt: max 15,385 + 1,024).
+- P4 owns P4-04; P4 to confirm or change this.
