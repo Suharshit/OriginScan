@@ -10,7 +10,7 @@ Format: date · decision · rule/reason · where it lives.
 | Dev/test split | Repo is dev if hash(repo name) mod 5 = 0 | Oct 22 | Decided Oct 26 |
 | Duplicate rule | Keep the copy that runs on real data, passes tests and matches the data model | — | Decided Oct 26 |
 | `version_id`, `code_path`, AI base commit | `<slot_id>.<variant>`; `code_path` = stored body; AI bodies go into the fixing commit | — | Decided Oct 26 |
-| Token caps | About the 95th percentile of measured sizes | Oct 25 | Open |
+| Token caps | About the 95th percentile of measured sizes | Oct 25 | Decided Nov 30 (L1 2,000, L2 6,000, L3 15,000; frozen in `prereg-v1`) |
 | Money cap | Cheapest of the 3 budget options that still covers RQ1–RQ3 | Oct 25 | Decided Nov 2 ($10) |
 | Models | 2 detectors from different families; 2–3 generators; fits the cap | Oct 25 | Decided Nov 2 (cheap model after Kaggle pilot) |
 | Confidence signal for escalation | 3-run agreement, same as the study | Oct 25 | Open |
@@ -397,3 +397,46 @@ Formats defined in docs/data-model.md. After the first real run, fields can be a
 - Any later change, including by P1, is a deviation: logged here and reported in the paper.
 - Serving settings (vLLM max-model-len, output-token caps, reasoning effort, retries,
   concurrency) are not frozen; changes to them are logged here.
+
+### 2026-11-30 · Mini grid on Kaggle: first real detector run (P5-04, P5-07)
+
+- **Run** `mini-20261130`: OriginScan `5abf2cb`, config `541d437edad3`, slots sha256
+  `f2827179…` (same as the local `data/slots.csv`). Started 15:51 UTC, after the
+  `prereg-v1` tag (14:27 UTC). 20 human versions (10 slots × pre/post, all dev) × L1–L3 ×
+  k = 3 = **180/180 calls, 180 ok, 180 parsed, 0 over the limit**. Cheap detector
+  `Qwen/Qwen2.5-Coder-14B-Instruct-AWQ`, prompt `d2_v1`, temperature 0.7, vLLM on 2× T4
+  (tensor parallel 2), 16.6 min, $0.
+- **vLLM `--max-model-len 20480` loads on 2× T4** (the P4-04 to-do above). FlashAttention 2
+  is unavailable on T4 (compute 7.5); vLLM falls back without error.
+- **Measured token sizes (P5-07):**
+
+| Level | context p50 | context p95 | context max | prompt in p50 | prompt in p95 |
+| --- | --- | --- | --- | --- | --- |
+| L1 | 952 | 1,682 | 1,682 | 1,134 | 1,879 |
+| L2 | 1,092 | 3,500 | 3,502 | 1,296 | 3,729 |
+| L3 | 9,221 | 14,989 | 14,998 | 9,572 | 15,390 |
+
+  `context` = `build_context` tokens (cl100k_base); `prompt in` = input tokens vLLM
+  reported (Qwen tokenizer, chat template included). L1 and L2 sit well under their caps;
+  **L3 is cap-bound** (p95 at 15,000), so L3 is truncated for the larger repos. The caps
+  are frozen in `prereg-v1` and stay as they are.
+- **Pilot table** (`analysis/pilot_table.py`, human versions only):
+
+| Level | accuracy | recall | specificity | agreement | unanimous |
+| --- | --- | --- | --- | --- | --- |
+| L1 | 40% | 10% | 70% | 93% | 80% |
+| L2 | 50% | 10% | 90% | 97% | 90% |
+| L3 | 50% | 10% | 90% | 97% | 90% |
+
+- **Reading:** the cheap detector answers "safe" in 157 of 180 calls. At the majority
+  vote no slot is called vulnerable before the fix and safe after it; the one slot ever
+  flagged (srb-59523) is flagged on both pre and post. Accuracy equals the all-"safe"
+  baseline (50%), and more context (L3 ≈ 7× L1 tokens) changes nothing. High agreement
+  means the model is consistent, not correct. n = 10 per class, so every number moves 10
+  points per version; this is a pipeline check, not a result.
+- **Not changed:** prompt, temperature, k and caps are frozen in `prereg-v1`. Any change
+  prompted by this table (e.g. a prompt that counters the "safe" bias) is a deviation and
+  is logged here first; the slots are dev, so looking at them is allowed.
+- Files: grid and manifest in `data/grid/` (not committed), table in `analysis/out/`.
+  Parse warnings for `cmsxform.c` (Little-CMS macros) during context building are
+  tree-sitter recovery, not failures; all srb-50833 calls are ok.
