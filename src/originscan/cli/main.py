@@ -211,6 +211,17 @@ def scan(
         total_slots=len(changed_funcs),
     )
 
+    # Known AI identities: the scanned repo's config/agents.yaml, else OriginScan's own
+    from originscan.config import load_agents_config
+
+    local_cfg = repo_path / "config"
+    shipped_cfg = Path(__file__).resolve().parents[3] / "config"
+    agents_cfg = load_agents_config(
+        local_cfg if (local_cfg / "agents.yaml").exists() else shipped_cfg
+    )
+    agent_names = [a.name for a in agents_cfg.agents if a.name]
+    agent_emails = [e for a in agents_cfg.agents for e in a.emails]
+
     run_result.detector = {
         "kind": detector_kind,
         "role": detector_role if detector_kind == "llm" else None,
@@ -230,7 +241,9 @@ def scan(
             commits = git.commits_for_lines(
                 cf.file, cf.start_line, cf.end_line
             )
-            prov = detect_origin(commits)
+            prov = detect_origin(
+                commits, agent_names=agent_names, agent_emails=agent_emails
+            )
             origin = prov.origin
             evidence = list(prov.evidence)
             origin_conf = prov.confidence
