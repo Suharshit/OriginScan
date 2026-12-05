@@ -104,3 +104,41 @@ Show the pilot table. Say exactly this much and no more:
   vLLM), $0.
 - **"Is the 50% accuracy good?"** No. It equals answering "safe" every time. That is a
   finding about this model and prompt on 10 slots, not about the method.
+
+
+## Backup plan: if the network or GitHub fails
+
+Everything below runs locally with no network and no API key. Do it once before the talk
+so the folder is already cloned.
+
+Setup (before the talk, with the OriginScan venv active):
+
+```powershell
+cd E:\OriginScanDemo
+git fetch origin pull/1/head:pr1
+git switch pr1
+```
+
+Run during the talk (about 30 seconds):
+
+```powershell
+originscan scan --repo . --diff origin/main...HEAD --detector fake --out out
+```
+
+Expected output:
+
+```
+Found 2 affected function(s).
+  kv_trim (src/kv.c): origin=human, start=L1
+  kv_unescape (src/kv.c): origin=ai, start=L1
+Scan complete: 2 functions, 1 finding(s), 304 tokens used.
+```
+
+What to say:
+
+> "No network, so I'm running the same scan locally. It finds the two changed functions
+> and works out who wrote each one from the commit history: `kv_unescape` is AI, from the
+> Copilot trailer, and `kv_trim` is human. This offline run uses a fake detector, so its
+> verdicts are placeholders. The real verdicts are in the screenshots."
+
+Then show the screenshots of the PR comment and the dashboard page.
