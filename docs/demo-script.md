@@ -50,10 +50,28 @@ Point at the table, column by column:
   (callers and callees). The bot starts small and reads more only when the three runs
   disagree. This is the research question: how much context is worth paying for, and
   should AI-written code be treated differently?
-- **Result / Confidence:** `kv_unescape` is flagged with the CWE and a link to the line.
-  Confidence is how many of the three runs agree.
+- **Result / Confidence:** `kv_unescape` is flagged CRITICAL, CWE-120, with a link to
+  line 87 (`tmp[i++]`, the unchecked write). Confidence is how many of the three runs
+  agree: here 3/3, already at L1.
 
-**Expand "Why these results"**: the escalation trail, step by step.
+**Expand "Why these results"**: the escalation trail, step by step. This is the core
+idea of the project, so slow down here.
+
+> "Look at `kv_trim`, the human function. Reading the function alone (L1), the three
+> runs split 2 to 1: it could be dereferencing a NULL pointer. Reading the whole file
+> (L2) did not settle it. So the bot read the connected code (L3): the two places that
+> call `kv_trim`. They only ever pass it a valid buffer, and with that context all three
+> runs agree it is safe. The AI-written `kv_unescape` needed none of that: the overflow
+> is visible in the function itself, so it stopped at L1."
+
+> "That is the trade-off we study: more context costs tokens, so the bot only pays for
+> it when it is unsure, and the paper measures when it is worth it and whether
+> AI-written code needs a different starting level."
+
+The comment as posted on 2026-11-30 (run of 16:33 UTC): `kv_trim` 👤 Human,
+L1 → L2 → L3, Clear, 3/3; `kv_unescape` 🤖 AI, L1, CRITICAL CWE-120 line 87, 3/3.
+If the comment on the day differs, describe what it shows; the backup screenshots are
+of this version.
 
 **Click the dashboard link**: the same result, kept per repository and PR.
 
@@ -84,9 +102,10 @@ Show the pilot table. Say exactly this much and no more:
 ## Likely questions
 
 - **"The human function was flagged too / not flagged."** Results vary between runs:
-  three runs at temperature 0.7 on a free hosted model. In one run `kv_trim` came out
-  clear (2/3 agree), in another it was flagged for a missing NULL check (3/3). That is
-  why confidence is shown, and why the bot reads more code when the runs disagree.
+  three runs at temperature 0.7 on a free hosted model. Before the L3 fix of
+  2026-11-30, `kv_trim` was sometimes flagged for a missing NULL check, because L3 did
+  not yet add its callers; with the callers in view it came out clear 3/3. That is why
+  confidence is shown, and why the bot reads more code when the runs disagree.
 - **"Why only 2/3 (or 1/3) runs agree?"** Either the runs disagreed, or a call to the
   free model failed or gave a reply that could not be read; a failed run counts as not
   agreeing, and a tie is flagged for review rather than dropped. Each failed run is
